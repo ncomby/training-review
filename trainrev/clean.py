@@ -1,29 +1,20 @@
 """Règles de nettoyage de workouts.csv.
 
-Une fonction par règle. Chacune prend un DataFrame, en renvoie un nouveau (jamais
-de modification sur place) et ne fait qu'une chose. Chaque règle a son test dans
-tests/test_clean.py.
-
-Deux sortes de règles :
-- retirer : la ligne n'est pas une séance (repos, doublon) ;
-- marquer : la séance existe, mais une valeur est douteuse. On ajoute une colonne
-  booléenne et c'est l'analyse qui décide quoi en faire.
+Une fonction par règle : elle prend un DataFrame et en renvoie un nouveau, sans
+modifier l'entrée. Une règle retire les lignes qui ne sont pas des séances, ou
+marque une séance douteuse dans une colonne booléenne. Les seuils sont justifiés
+dans notes/methode.md.
 """
 import pandas as pd
 
 
 def supprimer_colonnes_vides(df: pd.DataFrame) -> pd.DataFrame:
-    """Retire les colonnes sans aucune valeur (10 dans l'export du 08.12.2026)."""
+    """Retire les colonnes sans aucune valeur."""
     return df.dropna(axis="columns", how="all")
 
 
 def convertir_unites(df: pd.DataFrame) -> pd.DataFrame:
-    """Distances de mètres en km, vitesse de m/s en km/h.
-
-    VelocityAverage vaut exactement distance ÷ durée totale (rapport de 1,00 sur
-    tous les sports) : ce sont bien des m/s. Les durées restent en heures, les
-    zones en minutes.
-    """
+    """Distances de m en km, vitesse de m/s en km/h. Les durées restent en heures."""
     out = df.copy()
     out["distance_km"] = out["DistanceInMeters"] / 1000
     out["distance_prevue_km"] = out["PlannedDistanceInMeters"] / 1000
@@ -32,24 +23,16 @@ def convertir_unites(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def garder_realisees(df: pd.DataFrame) -> pd.DataFrame:
-    """Ne garde que les séances réalisées.
-
-    Ma définition d'une séance réalisée : une ligne avec un temps enregistré. Cela
-    enlève les jours de repos, les séances prévues pas faites et les entrées sans
-    durée.
-    """
+    """Ne garde que les séances réalisées : les lignes avec un temps enregistré."""
     masque = df["TimeTotalInHours"].notna()
     return df[masque].copy()
 
 
 def supprimer_doublons_exacts(df: pd.DataFrame) -> pd.DataFrame:
-    """Retire les doublons exacts.
+    """Retire une séance enregistrée deux fois : même jour, sport, durée et FC moyenne.
 
-    Un doublon : deux séances d'un même sport, le même jour, de même durée et de
-    même fréquence cardiaque moyenne. Le jour et le sport ne suffisent pas : il
-    m'arrive de courir deux fois dans la journée. La fréquence cardiaque est un
-    garde-fou : si elle manque (séance entrée à la main), on ne tranche pas et les
-    deux lignes restent.
+    Le jour et le sport ne suffisent pas : deux courses le même jour, ça arrive.
+    Sans FC (séance saisie à la main), on ne tranche pas et les deux lignes restent.
     """
     doublons = df["HeartRateAverage"].notna() & df.duplicated(
         subset=["WorkoutDay", "WorkoutType", "TimeTotalInHours", "HeartRateAverage"])
@@ -57,50 +40,25 @@ def supprimer_doublons_exacts(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def marquer_duree_aberrante(df: pd.DataFrame) -> pd.DataFrame:
-    """Ajoute la colonne booléenne `suspect_duree`.
-
-    À vélo, pas de seuil : les temps allongés en Ironman, avec le vélo qui attend
-    en transition, ne le permettent pas. Pour tout le reste, une séance de plus de
-    6 h (strictement) est marquée : hors vélo, aucune séance entre 2,25 h et 19,1 h.
-    Le Bol d'Or du Léman, une régate de 19,1 h, est marqué pour ne pas fausser les
-    volumes par semaine.
-
-    Pas de seuil bas : les séances très courtes sont de vrais essais pendant la
-    blessure, je les garde.
-    """
+    """Ajoute `suspect_duree` : plus de 6 h, sauf à vélo, où les longues sorties sont normales."""
     out = df.copy()
     out["suspect_duree"] = (out["TimeTotalInHours"] > 6) & (out["WorkoutType"] != "Bike")
     return out
 
 
 def marquer_fc_suspecte(df: pd.DataFrame) -> pd.DataFrame:
-    """Ajoute la colonne booléenne `suspect_fc` : une FC max aberrante.
-
-    Ma règle : FC max au-dessus de 200 bpm, tous sports. Aucune valeur entre 192 et
-    212 bpm : le seuil ne tombe pas sur un cas limite.
-
-    J'ai aussi essayé de repérer les décrochages du capteur avec la part de la
-    séance passée dans les zones de FC. Je l'ai abandonné : la zone 1 commence à
-    126 bpm, donc de nombreuses séances faciles étaient marquées à tort.
-    """
+    """Ajoute `suspect_fc` : une FC max au-dessus de 200 bpm, tous sports."""
     out = df.copy()
     out["suspect_fc"] = out["HeartRateMax"] > 200
     return out
 
 
 def marquer_if_non_fiable(df: pd.DataFrame) -> pd.DataFrame:
-    """Ajoute la colonne booléenne `if_non_fiable`.
-
-    Le seuil de course est mal réglé dans TrainingPeaks : IF médian de 1,12 en
-    course et de 1,22 en enchaînement, et encore 1,09 sur les courses titrées
-    « easy » ou « endurance ». On marque donc toutes les courses : Run et Brick.
-    """
+    """Ajoute `if_non_fiable` : toutes les courses (Run et Brick), le seuil de course étant mal réglé."""
     out = df.copy()
     out["if_non_fiable"] = out["WorkoutType"].isin(["Run", "Brick"])
     return out
 
-
-# --- Chaîne complète ----------------------------------------------------------
 
 ETAPES = [
     supprimer_colonnes_vides,

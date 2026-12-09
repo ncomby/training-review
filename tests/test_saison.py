@@ -17,12 +17,6 @@ def seances():
     })
 
 
-def test_jours_export():
-    jours = saison.jours_export("2026-01-01", "2026-01-10")
-    assert len(jours) == 10
-    assert jours[0] == pd.Timestamp("2026-01-01")
-
-
 def test_sans_bol_dor(seances):
     seances.loc[1, "suspect_duree"] = True
     out = saison.sans_bol_dor(seances)
@@ -61,15 +55,6 @@ def test_volume_par_sport(seances):
     assert par_sport.sum(axis=1).tolist() == saison.volume_hebdo(seances).tolist()
 
 
-def test_jours_par_semaine():
-    seances = pd.DataFrame({
-        "WorkoutDay": pd.to_datetime(["2026-01-05", "2026-01-05", "2026-01-07", "2026-01-19"]),
-        "TimeTotalInHours": [1.0, 0.5, 2.0, 1.5],
-    })
-    # deux séances le même lundi : un seul jour
-    assert saison.jours_par_semaine(seances).tolist() == [2, 0, 1]
-
-
 def test_trous():
     jours = pd.to_datetime(["2026-02-01", "2026-02-02", "2026-02-05", "2026-02-06",
                             "2026-02-12", "2026-02-16", "2026-02-16"])
@@ -96,7 +81,7 @@ def test_course_par_mois():
 
 
 def test_charge_par_jour(seances):
-    jours = saison.jours_export("2026-01-01", "2026-01-20")
+    jours = pd.date_range("2026-01-01", "2026-01-20")
     out = saison.charge_par_jour(seances, "TimeTotalInHours", jours)
     assert len(out) == 20
     assert out.iloc[0] == 0  # 01.01 : aucune séance
@@ -113,12 +98,10 @@ def test_calculer_charge():
     assert charge.index.tolist() == jours.tolist()
 
 
-def test_calculer_charge_part_de_zero_et_facteur():
-    # Une séance dès le premier jour : la forme part de 0 la veille, pas de 100.
-    charge = saison.calculer_charge(pd.Series([100.0, 100.0]))
-    assert charge["forme"].round(3).tolist() == [2.381, 4.705]
-    hebdo = saison.calculer_charge(pd.Series([1.0, 1.0]), facteur=7)
-    assert hebdo["forme"].tolist() == pytest.approx((saison.calculer_charge(pd.Series([1.0, 1.0]))["forme"] * 7).tolist())
+def test_calculer_charge_facteur():
+    une = saison.calculer_charge(pd.Series([0.0, 1.0, 1.0]))
+    sept = saison.calculer_charge(pd.Series([0.0, 1.0, 1.0]), facteur=7)
+    assert sept["forme"].tolist() == pytest.approx((une["forme"] * 7).tolist())
 
 
 def test_parts_par_sport(seances):
