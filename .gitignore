@@ -1,0 +1,14 @@
+# Données d'entraînement : en local uniquement
+data/
+
+# Caches Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Caches Jupyter
+.ipynb_checkpoints/
+.virtual_documents/
+
+# macOS
+.DS_Store
